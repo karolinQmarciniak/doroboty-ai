@@ -6,6 +6,7 @@ import { BackLink } from "@/components/back-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FormSelect, type FormSelectOption } from "@/components/ui/form-select";
 import { Textarea } from "@/components/ui/textarea";
+import { enableI01Analytics } from "./i01-analytics";
 import { usePrototype } from "./store";
 import { currentPerson, i01Formats, type I01Format, type I01Topic } from "./model";
 import {
@@ -134,6 +135,7 @@ function VariantContent({ format }: { format: I01Format }) {
 }
 
 export function I01Prototype() {
+  useEffect(enableI01Analytics, []);
   const { state, run } = usePrototype();
   const person = currentPerson(state);
   const brightLabsId = state.companies.find((company) => company.slug === "brightlabs")?.id;
@@ -169,7 +171,7 @@ export function I01Prototype() {
             przejść do oceny zgłoszenia.
           </p>
           <Link
-            className={buttonVariants({ variant: "default" })}
+            className={buttonVariants({ variant: "default", className: "i01-test-link" })}
             to="/auth/sign-in?audience=employer&next=/app/eksperyment/i01"
           >
             Wybierz osobę <ArrowRight aria-hidden="true" />
