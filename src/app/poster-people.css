@@ -40,31 +40,31 @@ textarea:focus-visible {
   outline-offset: 4px;
 }
 .brand {
-  font-family: Arial, Helvetica, sans-serif;
-  font-weight: 700;
+  font-family: var(--brand-font);
+  font-weight: 600;
   letter-spacing: -1.2px;
 }
 .brand-mark {
-  border: 1px solid var(--foreground);
+  border: 1px solid var(--control-line);
   border-radius: 10px;
 }
 header:has([aria-label="Główna nawigacja"]) {
-  background: #fff;
+  background: var(--paper);
   backdrop-filter: none;
 }
 header:has([aria-label="Główna nawigacja"]) > div {
-  height: 80px;
+  height: 66px;
   max-width: 1280px;
   padding-inline: 40px;
 }
 header a[aria-label="DoRoboty.ai — strona główna"] {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 23px;
+  font-weight: 600;
   letter-spacing: -1.7px;
   line-height: 1;
 }
 footer {
-  background: #fff;
+  background: var(--surface);
 }
 .home-intro > div {
   max-width: 1280px;
@@ -89,17 +89,17 @@ footer {
 .metric-card,
 .visitors-card,
 .success-panel {
-  border-radius: 24px;
-  background: #fff;
+  border-radius: var(--gui-radius-l);
+  background: var(--surface);
 }
 .prototype-panel h2 {
   margin-bottom: 12px;
 }
 .prototype-form {
   padding: 28px;
-  background: #fff;
-  border: 1px solid var(--foreground);
-  border-radius: 24px;
+  background: var(--surface);
+  border: 1px solid var(--control-line);
+  border-radius: var(--gui-radius-l);
   width: 100%;
   box-shadow: none;
 }
@@ -115,8 +115,8 @@ footer {
   font-weight: 600;
 }
 .prototype-notice {
-  background: #ffe0f7;
-  border: 1px solid var(--foreground);
+  background: var(--green-wash);
+  border: 1px solid var(--control-line);
   border-radius: 18px;
   line-height: 1.6;
 }
@@ -126,18 +126,19 @@ footer {
 }
 .nav-active,
 .nav-active:hover {
-  background: #181818;
-  color: #fff;
+  background: var(--green-wash);
+  color: var(--green);
+  box-shadow: inset 3px 0 var(--green);
 }
 .sidebar,
 .topbar {
-  background: #fff;
+  background: var(--surface);
 }
 .workspace-label {
   padding-block: 24px;
 }
 .workspace-avatar {
-  background: #ffe0f7;
+  background: var(--green-wash);
   border-radius: 10px;
   flex-shrink: 0;
 }
@@ -145,17 +146,17 @@ footer {
   padding: 40px;
 }
 .topbar {
-  min-height: 72px;
+  min-height: 56px;
 }
 .page-heading {
   padding-block: 8px 20px;
-  border-bottom: 1px solid #d8d5d1;
+  border-bottom: 1px solid var(--line);
 }
 .page-heading h1 {
   font-size: 52px;
 }
 .native-select {
-  border: 1px solid var(--foreground);
+  border: 1px solid var(--control-line);
 }
 [data-slot="select-trigger"] {
   box-shadow: var(--gui-edge-shadow);
@@ -165,12 +166,12 @@ footer {
   box-shadow: var(--gui-edge-shadow);
 }
 [data-slot="badge"] {
-  box-shadow: inset 0 0 0 1px #d8d5d1;
+  box-shadow: inset 0 0 0 1px var(--line);
   white-space: normal;
 }
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"] {
-  border: 1px solid #181818;
+  border: 1px solid var(--control-line);
 }
 @media (max-width: 1100px) {
   .home-intro h1 {
@@ -252,7 +253,7 @@ footer {
   font-size: 13px;
   font-weight: 400;
   line-height: 1.5;
-  color: var(--gui-text);
+  color: var(--green);
 }
 .back-link svg {
   width: 17px;
@@ -307,6 +308,78 @@ footer {
 }
 @media (prefers-reduced-motion: reduce) {
   .confetti-burst {
+    display: none;
+  }
+}
+
+/* Overlapping sheets from the owner's listing and offer reference. */
+.paper-mark {
+  display: block;
+  flex-shrink: 0;
+  width: 34px;
+  height: 29px;
+}
+.paper-motif {
+  position: relative;
+  display: block;
+  width: 150px;
+  height: 90px;
+  flex: 0 0 auto;
+  justify-self: center;
+  margin-inline: 1.5rem;
+}
+.paper-motif i {
+  position: absolute;
+  display: block;
+  border: 1px solid var(--ink);
+  border-radius: 11px;
+}
+.paper-back {
+  width: 91px;
+  height: 58px;
+  left: 39px;
+  top: 10px;
+  transform: rotate(12deg);
+  background: var(--rose-wash);
+}
+.paper-front {
+  width: 96px;
+  height: 61px;
+  left: 17px;
+  top: 21px;
+  transform: rotate(-10deg);
+  background: var(--green-wash);
+}
+.paper-front::before,
+.paper-front::after {
+  position: absolute;
+  content: "";
+  left: 13px;
+  top: 19px;
+  width: 45px;
+  height: 2px;
+  background: var(--green);
+  opacity: 0.7;
+}
+.paper-front::after {
+  top: 29px;
+  width: 30px;
+}
+.paper-motif .paper-seal {
+  left: 100px;
+  top: 49px;
+  width: 31px;
+  height: 32px;
+  border-radius: 8px;
+  transform: rotate(10deg);
+  background: var(--butter);
+  color: var(--ink);
+  font: 20px/30px system-ui;
+  text-align: center;
+}
+@media (max-width: 700px) {
+  .home-intro .paper-motif,
+  .pp-employer-copy .paper-motif {
     display: none;
   }
 }

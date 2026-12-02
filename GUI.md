@@ -1,6 +1,6 @@
-# GUI — DoRoboty.ai Poster People
+# DoRoboty.ai visual system
 
-The required visual direction for new and changed screens is the accepted **Poster People** design system. The project instructions are [docs/design-system/README.md](docs/design-system/README.md). Read them before UI work; they define how the standalone reference is adapted to this React/TypeScript/Vite application. The previous theme reference tree and skill requirements have been removed.
+This fork follows the owner's warm cream listing and offer prototype. Use the color and type roles in [tokens.css](tokens.css), shared buttons, navigation and reading sheets for product UI. See the [design adaptation](docs/tasks/personal-do-roboty-theme.md) for the reference and the I01 layout. The upstream Poster People kit below documents the inherited component anatomy and accessibility contracts.
 
 ## Read and preview
 
@@ -13,7 +13,7 @@ The required visual direction for new and changed screens is the accepted **Post
 ## Implement in this app
 
 - Preserve the requested scope, React/TypeScript/Vite, hash routes, Base UI's `render` composition, Zod/local data operations and current application workflows.
-- Use local Geist Serif Regular for headings, paper/white/ink/pink roles, source contours and radii, complete title wrapping and responsive listing/offer composition.
+- Use regular-weight Avenir Next headings with a system fallback, navy actions, green selection and salary, fine dividers, and complete title wrapping.
 - Adapt host tokens and existing primitives together. Do not paste the kit's global reset or vanilla controllers into React, substitute example data for product state, or create a parallel button/card library.
 - Keep docs/design-system/agent-kit unchanged as the reference; implement product UI in src/ and the host theme layer. Existing token names do not establish an alternative visual target.
 - Compare desktop/mobile evidence; test long content, missing salary/marks, keyboard focus, selection, dialogs and recovery. Run ./scripts/verify and report actual checks. The original kit report does not verify a new React screen.

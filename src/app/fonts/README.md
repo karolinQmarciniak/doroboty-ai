@@ -1,6 +1,6 @@
 # Runtime typography
 
-The application loads local Geist Serif Regular 400 from `docs/design-system/agent-kit/assets/fonts/GeistSerif-Regular.woff2` through Vite. Its SIL OFL license remains beside the font. All headings use this weight without synthetic bold. Body and controls use Arial/Helvetica/system sans; they make no remote font requests.
+The DoRoboty.ai theme uses Avenir Next, Avenir and the system sans-serif fallback for headings, body text and controls. The font stack is defined in `tokens.css` and uses fonts installed on the reader's device. The upstream reference kit retains its separate Geist Serif asset and license.
 
 ## Retained historical assets
 

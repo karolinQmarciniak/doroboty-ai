@@ -251,6 +251,74 @@ test("storage denial keeps the app usable and offers export", async ({ page }) =
   await page.goto("/#/app/profil");
   await expect(page.getByLabel("Imię i nazwisko")).toHaveValue("Anna Kowalska");
 });
+test("saving I01 review A preserves review B and both can be restored", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/eksperyment/i01");
+  const variantA = page.getByRole("button", { name: /Opis swobodny/ });
+  const variantB = page.getByRole("button", { name: /Pytania i odpowiedzi/ });
+  const saveReview = page.getByRole("button", { name: "Zapisz ocenę", exact: true });
+
+  await variantB.click();
+  await page.getByRole("radio", { name: "Nie mam pewności", exact: true }).check();
+  await page.getByRole("radio", { name: "Częściowo", exact: true }).check();
+  await page.getByRole("combobox", { name: "Temat do rozmowy na podstawie wariantu B" }).click();
+  await page.getByRole("option", { name: "Pomiar rezultatu" }).click();
+
+  await variantA.click();
+  await page.getByRole("radio", { name: "Tak, zapraszam", exact: true }).check();
+  await page.getByRole("radio", { name: "Tak", exact: true }).check();
+  await page.getByRole("combobox", { name: "Temat do rozmowy na podstawie wariantu A" }).click();
+  await page.getByRole("option", { name: "Własny wkład" }).click();
+  await saveReview.click();
+  await expect(page.getByText("Zapisano ocenę wariantu A.", { exact: true })).toBeVisible();
+  await variantB.click();
+  await expect(page.getByRole("radio", { name: "Nie mam pewności", exact: true })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Częściowo", exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("combobox", { name: "Temat do rozmowy na podstawie wariantu B" }),
+  ).toContainText("Pomiar rezultatu");
+  await saveReview.click();
+  await page.getByRole("button", { name: "Rozpocznij fikcyjną rozmowę" }).click();
+  await page.getByLabel("Notatka z rozmowy").fill("Fikcyjna notatka z rozmowy.");
+  await page.getByRole("button", { name: "Zapisz przebieg i zakończ rozmowę" }).click();
+  await page.getByRole("radio", { name: "Kontynuuję do kolejnego etapu" }).check();
+  await page.getByRole("button", { name: "Zapisz decyzję", exact: true }).click();
+  await expect(page.getByText("Kolejny etap zapisany")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(page.getByText("Kolejny etap zapisany")).toBeVisible();
+  await expect(variantA).toContainText("Opis swobodny");
+  await expect(variantA.getByLabel("Ocena zapisana")).toBeVisible();
+  await expect(variantB.getByLabel("Ocena zapisana")).toBeVisible();
+
+  await page.goto("/#/app/settings");
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Eksportuj dane" }).click();
+  const backup = await readFile((await (await saved).path())!);
+  const fresh = await browser.newPage({ baseURL });
+  try {
+    await fresh.goto("/#/app/settings");
+    await fresh.getByLabel("Importuj plik scenariusza").setInputFiles({
+      name: "i01.json",
+      mimeType: "application/json",
+      buffer: backup,
+    });
+    await fresh.getByRole("button", { name: "Importuj", exact: true }).click();
+    await expect
+      .poll(() => fresh.evaluate((key) => localStorage.getItem(key), STORAGE_KEY))
+      .toBe(backup.toString());
+    await fresh.goto("/#/app/eksperyment/i01");
+    await expect(fresh.getByText("Kolejny etap zapisany")).toBeVisible();
+    await expect(fresh.getByText(/Fikcyjna notatka z rozmowy/)).toBeVisible();
+  } finally {
+    await fresh.close();
+  }
+});
 test("map, hash deep links and unknown records work without external requests", async ({
   page,
 }) => {
@@ -289,7 +357,7 @@ test("mobile navigation, light-only appearance and keyboard person selection", a
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Motyw" })).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveClass(/dark/);
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(244, 244, 240)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 250, 242)");
   await page.screenshot({ path: "artifacts/settings-mobile-light.png", fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -458,14 +526,14 @@ test("legacy dark preference keeps scenario data and renders the light interface
     "Zachowaj mój profil",
   );
   await expect(page.locator("html")).not.toHaveClass(/dark/);
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(244, 244, 240)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 250, 242)");
   await page.getByRole("button", { name: "Zapisz profil", exact: true }).click();
   expect(
     await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).theme, STORAGE_KEY),
   ).toBeUndefined();
 });
 
-test("Poster People offer keeps desktop conditions/actions and places them before mobile reading", async ({
+test("DoRoboty.ai offer keeps desktop conditions/actions and places them before mobile reading", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -528,7 +596,7 @@ test("restored company and public navigation keep their structure across screen 
   }
   await page.goto("/#/oferty");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Dobra robota.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Znajdź pracę z AI");
   await expect(page.getByRole("textbox", { name: "Szukaj ofert", exact: true })).toBeVisible();
   await expect(page.locator("[data-job-page-summary]")).toHaveText("Oferty 1–6 z 6");
   await page.screenshot({ path: "artifacts/original-list-layout-desktop.png", fullPage: true });
@@ -576,14 +644,14 @@ test("desktop reset synchronizes search, category and facets with the URL", asyn
   );
 });
 
-test("canonical marketplace typography and search geometry match Poster People breakpoints", async ({
+test("canonical marketplace typography and search geometry match the DoRoboty.ai reference", async ({
   page,
 }) => {
   for (const [width, title, card] of [
-    [1280, "72px", "28px"],
-    [1100, "58px", "26px"],
-    [850, "52px", "28px"],
-    [390, "43px", "26px"],
+    [1280, "52px", "22px"],
+    [1100, "52px", "22px"],
+    [850, "42px", "22px"],
+    [390, "36px", "19px"],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/#/oferty");
@@ -591,14 +659,14 @@ test("canonical marketplace typography and search geometry match Poster People b
     await expect(page.locator(".pp-job-title").first()).toHaveCSS("font-size", card);
     await expect(page.getByRole("textbox", { name: "Szukaj ofert", exact: true })).toBeVisible();
     if (width === 1280) {
-      expect((await page.locator(".pp-search-form").boundingBox())!.width).toBe(1200);
+      expect((await page.locator(".pp-search-form").boundingBox())!.width).toBe(1080);
       await expect(page.locator(".pp-salary-tag").first()).toHaveCSS("font-size", "15px");
     }
   }
   for (const [width, title, salary] of [
-    [1280, "64px", "24px"],
-    [850, "46px", "20px"],
-    [390, "47px", "25px"],
+    [1280, "52px", "24px"],
+    [850, "42px", "20px"],
+    [390, "36px", "25px"],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/#/oferty/ai-product-manager");
@@ -655,8 +723,8 @@ test("homepage surfaces and marketplace action type roles match the shared refer
   const cards = page.locator("main article.prototype-panel");
   await expect(cards).toHaveCount(3);
   for (const card of await cards.all()) {
-    await expect(card).toHaveCSS("border-radius", "24px");
-    await expect(card).toHaveCSS("box-shadow", /rgb\(24, 24, 24\).*1px inset/);
+    await expect(card).toHaveCSS("border-radius", "18px");
+    await expect(card).toHaveCSS("box-shadow", /rgb\(229, 224, 217\).*1px inset/);
   }
   for (const [width, searchSize, offerSize, payLine] of [
     [1280, "14px", "14px", "34.8px"],

@@ -55,7 +55,7 @@ export function PersonPicker() {
                   person.role === "candidate"
                     ? (safeNext ?? "/app")
                     : person.role === "employer"
-                      ? "/app/oferty"
+                      ? (safeNext ?? "/app/oferty")
                       : "/app/case",
                 );
               }}

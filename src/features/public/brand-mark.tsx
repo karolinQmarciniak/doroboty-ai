@@ -1,12 +1,15 @@
-import { Bot } from "lucide-react";
+import sheets from "@/app/icon.svg";
 
-export function BrandMark({ className = "" }: { className?: string }) {
+export function BrandMark() {
+  return <img className="paper-mark" src={sheets} alt="" width={34} height={29} />;
+}
+
+export function PaperMotif() {
   return (
-    <span
-      aria-hidden="true"
-      className={`grid size-8 place-items-center rounded-[var(--gui-radius-s)] bg-[var(--gui-color-1)] text-[var(--gui-accent-text-accessible)] ${className}`}
-    >
-      <Bot className="size-[18px]" strokeWidth={2} />
+    <span className="paper-motif" aria-hidden="true">
+      <i className="paper-back" />
+      <i className="paper-front" />
+      <i className="paper-seal">✦</i>
     </span>
   );
 }

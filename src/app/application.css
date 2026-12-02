@@ -296,6 +296,6 @@
   min-width: 161px;
 }
 .application-actions .application-send:disabled {
-  background: var(--gui-color-1);
-  color: var(--gui-text);
+  background: var(--green-wash);
+  color: var(--green);
 }
