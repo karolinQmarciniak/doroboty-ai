@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/readiness-ci-20261202-1]
 permissions:
   contents: read
 concurrency:
