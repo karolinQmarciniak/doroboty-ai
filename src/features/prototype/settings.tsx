@@ -129,6 +129,11 @@ export function PrivacyPage() {
           scenariusz, w tym notatki.
         </p>
         <p>
+          Gdy analityka jest skonfigurowana, PostHog rejestruje wybrane kliknięcia i może odtwarzać
+          sesje w eksperymencie I01. Tekst i wartości w polach są maskowane, a formularze są
+          wykluczone z nagrań.
+        </p>
+        <p>
           Możesz usunąć zmiany przyciskiem „Resetuj scenariusz” w ustawieniach lub wyczyścić dane
           witryny w przeglądarce. Hosting może prowadzić własne logi dostępu.
         </p>
