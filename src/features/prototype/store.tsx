@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { initialState, transition, type Action, type State } from "./model";
-import { parseState, readState, saveState, type StoragePort } from "./storage";
+import {
+  parseState,
+  readState,
+  saveState,
+  serializeState,
+  STORAGE_KEY,
+  type StoragePort,
+} from "./storage";
 function browserStorage(): StoragePort | null {
   try {
     return window.localStorage;
@@ -13,43 +20,45 @@ function useStore() {
   const [state, setState] = useState(loaded.state);
   const [issue, setIssue] = useState(loaded.issue);
   const [error, setError] = useState("");
-  const [blocked, setBlocked] = useState(loaded.blocked);
+  const blocked = useRef(loaded.blocked);
+  const lastSaved = useRef(loaded.savedRaw);
   const latest = useRef(state);
-  function commit(next: State, replace = false) {
-    latest.current = next;
-    setState(next);
-    setError("");
-    if (blocked && !replace) return;
-    try {
-      saveState(browserStorage(), next);
-      setIssue("");
-      if (replace) setBlocked(false);
-    } catch (e) {
-      setIssue((e as Error).message);
-    }
-  }
-  function run(action: Action) {
-    try {
-      commit(transition(latest.current, action));
+  async function commit(update: () => State, replace = false) {
+    function apply(storage: StoragePort | null) {
+      let next: State;
+      let raw: string;
+      try {
+        next = update();
+        raw = serializeState(next);
+      } catch (e) {
+        setError(
+          e instanceof Error && e.name !== "ZodError"
+            ? e.message
+            : "Sprawdź poprawność i długość wprowadzonych danych.",
+        );
+        return false;
+      }
+
+      if (!blocked.current || replace) {
+        try {
+          saveState(storage, raw, lastSaved.current);
+          lastSaved.current = raw;
+          blocked.current = false;
+          setIssue("");
+        } catch (e) {
+          setIssue((e as Error).message);
+        }
+      }
+      latest.current = next;
+      setState(next);
+      setError("");
       return true;
-    } catch (e) {
-      setError(
-        e instanceof Error && e.name !== "ZodError"
-          ? e.message
-          : "Sprawdź poprawność i długość wprowadzonych danych.",
-      );
-      return false;
     }
-  }
-  function importState(raw: string) {
-    try {
-      const next = parseState(raw);
-      commit(next, true);
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    }
+
+    const storage = browserStorage();
+    const locks = navigator.locks;
+    if (!storage || !locks) return apply(null);
+    return locks.request(STORAGE_KEY, () => apply(storage)).catch(() => apply(null));
   }
   useEffect(() => {
     document.documentElement.classList.remove("dark");
@@ -58,12 +67,11 @@ function useStore() {
     state,
     issue,
     error,
-    blocked,
-    original: loaded.original,
-    run,
-    importState,
+    original: blocked.current ? loaded.original : null,
+    run: (action: Action) => commit(() => transition(latest.current, action)),
+    importState: (raw: string) => commit(() => parseState(raw), true),
     clearError: () => setError(""),
-    reset: () => commit(initialState(), true),
+    reset: () => commit(initialState, true),
   };
 }
 type Store = ReturnType<typeof useStore>;

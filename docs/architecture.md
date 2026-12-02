@@ -8,13 +8,13 @@ JSON marketplace/person fixtures → initialState → PrototypeProvider → feat
 
 Candidate source notes, generated draft and approved application are distinct fields. Submission snapshots CV, candidate name, job title, scenario score and summary. Employer stage events are appended, with private-in-the-UI notes. Profile/job edits do not rewrite submitted records.
 
-Storage uses one versioned localStorage key. Import validates schema/version, unique IDs, cross-references and stage history before replacing state. Unreadable/incompatible saves are protected against automatic overwrite; settings can download the original raw save, import a valid file or explicitly reset. Failed/quota-limited persistence leaves the in-memory app usable and offers export. Import/export is capped at 2 MB; no binary CV storage.
+Storage uses one versioned localStorage key. Import validates schema/version, unique IDs, cross-references and stage history before replacing state. Settings can download an unreadable original before explicitly importing or resetting. Failed or quota-limited writes leave the in-memory app usable and offer export. JSON backups support up to 16 MB. Changes that would exceed this file limit are refused before replacing the current scenario. Browser storage has its own quota.
 
 ## Features
 
 src/features/prototype owns model/storage/state and page compositions. src/features/jobs retains reusable presentation/filter/description logic; src/components/ui owns Base UI controls. Keep changes small.
 
-LocalStorage is origin-specific. Reload preserves state; another browser/device/port starts separately. No cross-tab live synchronization is provided; close other tabs before editing/importing. Hash links reference records in the receiving browser, not transferred records.
+LocalStorage is origin-specific. Tabs running this version use an exclusive Web Lock to compare their last known save with the current one and then write. A stale tab keeps its changes in memory and shows export and reload guidance. A browser without Web Locks can still edit and export in memory. Reload reads the saved copy; another browser, device or port starts separately. Hash links reference records in the receiving browser.
 
 ## Evidence and distribution
 
