@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/readiness-ci-20261202-1]
 permissions:
   contents: read
 concurrency:
@@ -15,6 +15,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
@@ -23,6 +26,39 @@ jobs:
       - run: npm exec playwright install --with-deps chromium
       - run: ./scripts/verify
       - run: npm run package:participant -- /tmp/doroboty-participant
+      - name: Archive the tested static build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/candidate"
+          archive="doroboty-$GITHUB_SHA.tar.gz"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C dist -cf - . |
+            gzip -n > "$RUNNER_TEMP/release/$archive"
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$archive" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          tar -xzf "$archive" -C "$RUNNER_TEMP/candidate"
+      - name: Build the pre-I01 reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/pre-i01"
+          git archive 81682a81c186e9065ec8fab4d7bd368556fdfe6a | tar -xf - -C "$RUNNER_TEMP/pre-i01"
+          cd "$RUNNER_TEMP/pre-i01"
+          npm ci
+          npm run build
+      - name: Rehearse rollback and recovery with the unpacked release
+        env:
+          PREVIOUS_DIST: ${{ runner.temp }}/pre-i01/dist
+          RELEASE_DIST: ${{ runner.temp }}/candidate
+        run: npm exec playwright test -- --config tests/release/playwright.config.ts
+      - name: Upload the verified release
+        uses: actions/upload-artifact@v4
+        with:
+          name: doroboty-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:

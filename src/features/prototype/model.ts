@@ -104,6 +104,48 @@ export const nextStages: Record<Stage, Stage[]> = {
   withdrawn: [],
   hired: [],
 };
+export const i01Formats = ["paragraph", "questions"] as const;
+export type I01Format = (typeof i01Formats)[number];
+export const i01Topics = ["contribution", "teamwork", "measurement", "limitations"] as const;
+export type I01Topic = (typeof i01Topics)[number];
+const i01ReviewAnswersSchema = z.object({
+  invite: z.enum(["yes", "unsure", "no"]).nullable(),
+  clarity: z.enum(["clear", "partial", "unclear"]).nullable(),
+  topic: z.enum(i01Topics).nullable(),
+});
+const i01ReviewSchema = i01ReviewAnswersSchema.extend({
+  savedAt: z.iso.datetime().nullable().default(null),
+});
+const emptyI01Review = { invite: null, clarity: null, topic: null, savedAt: null } as const;
+const emptyI01Conversation = { format: null, started: false, completed: false, note: "" } as const;
+const emptyI01Decision = { outcome: null, note: "", savedAt: null } as const;
+const i01ConversationSchema = z.object({
+  format: z.enum(i01Formats).nullable().default(null),
+  started: z.boolean().default(false),
+  completed: z.boolean().default(false),
+  note: text.default(""),
+});
+const i01DecisionSchema = z.object({
+  outcome: z.enum(["continue", "stop"]).nullable().default(null),
+  note: text.default(""),
+  savedAt: z.iso.datetime().nullable().default(null),
+});
+export const i01ExperimentSchema = z
+  .object({
+    reviews: z
+      .object({
+        paragraph: i01ReviewSchema.default(emptyI01Review),
+        questions: i01ReviewSchema.default(emptyI01Review),
+      })
+      .default({ paragraph: emptyI01Review, questions: emptyI01Review }),
+    conversation: i01ConversationSchema.default(emptyI01Conversation),
+    decision: i01DecisionSchema.default(emptyI01Decision),
+  })
+  .default({
+    reviews: { paragraph: emptyI01Review, questions: emptyI01Review },
+    conversation: emptyI01Conversation,
+    decision: emptyI01Decision,
+  });
 const applicationSchema = z.object({
   id,
   candidateId: id,
@@ -140,6 +182,7 @@ export const stateSchema = z
     applications: z.array(applicationSchema).max(2000),
     saved: z.array(z.object({ candidateId: id, jobId: id })).max(5000),
     drafts: z.array(draftSchema).max(1000),
+    i01: i01ExperimentSchema,
   })
   .superRefine((s, ctx) => {
     const problem = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -184,6 +227,14 @@ export const stateSchema = z
         if (after.at < before.at) problem("Invalid event order");
       }
     }
+    if (s.i01.conversation.started && !s.i01.conversation.format)
+      problem("I01 conversation has no selected format");
+    if (s.i01.conversation.completed && !s.i01.conversation.started)
+      problem("I01 conversation cannot complete before it starts");
+    if (s.i01.decision.outcome && !s.i01.conversation.completed)
+      problem("I01 decision requires a completed conversation");
+    if (s.i01.decision.outcome && !s.i01.decision.savedAt)
+      problem("I01 decision requires a recorded date");
     for (const list of [s.saved, s.drafts]) {
       const pairs = new Set<string>();
       for (const item of list) {
@@ -213,7 +264,11 @@ export type Action =
   | { type: "stage"; applicationId: string; stage: Stage; note: string }
   | { type: "withdraw"; applicationId: string }
   | { type: "publish"; job: z.infer<typeof jobSchema> }
-  | { type: "company"; name: string; description: string };
+  | { type: "company"; name: string; description: string }
+  | { type: "i01_review"; format: I01Format; review: z.infer<typeof i01ReviewAnswersSchema> }
+  | { type: "i01_start_conversation"; format: I01Format }
+  | { type: "i01_complete_conversation"; note: string }
+  | { type: "i01_decision"; outcome: "continue" | "stop"; note: string };
 
 export function initialState(): State {
   const state = stateSchema.parse({
@@ -273,6 +328,13 @@ export function transition(
   const employer = () => {
     if (person?.role !== "employer") return fail("Wybierz profil pracodawcy.");
     return person;
+  };
+  const i01Employer = () => {
+    const p = employer();
+    const brightLabs = s.companies.find((company) => company.slug === "brightlabs");
+    if (!brightLabs || p.companyId !== brightLabs.id)
+      return fail("Eksperyment I01 dotyczy rekrutacji w BrightLabs.");
+    return p;
   };
   if (action.type === "select_person") {
     if (action.id !== null && !s.people.some((x) => x.id === action.id))
@@ -350,6 +412,42 @@ export function transition(
       s.companies.find((x) => x.id === p.companyId)!,
       { name: shortText.parse(action.name), description: text.parse(action.description) },
     );
+  } else if (action.type === "i01_review") {
+    i01Employer();
+    const review = i01ReviewAnswersSchema.parse(action.review);
+    if (!review.invite || !review.clarity || !review.topic)
+      fail("Uzupełnij decyzję o rozmowie, własny wkład i temat do dopytania.");
+    s.i01.reviews[action.format] = { ...review, savedAt: now };
+    s.i01.conversation = { format: null, started: false, completed: false, note: "" };
+    s.i01.decision = { outcome: null, note: "", savedAt: null };
+  } else if (action.type === "i01_start_conversation") {
+    i01Employer();
+    const reviews = s.i01.reviews;
+    if (!reviews.paragraph.savedAt || !reviews.questions.savedAt)
+      fail("Najpierw zapisz ocenę obu wersji zgłoszenia.");
+    if (reviews[action.format].invite !== "yes" || !reviews[action.format].topic)
+      fail("Wybierz wersję, którą zapraszasz, i zapisz jej temat do rozmowy.");
+    s.i01.conversation = {
+      format: action.format,
+      started: true,
+      completed: false,
+      note: "",
+    };
+    s.i01.decision = { outcome: null, note: "", savedAt: null };
+  } else if (action.type === "i01_complete_conversation") {
+    i01Employer();
+    if (!s.i01.conversation.started || s.i01.conversation.completed)
+      fail("Najpierw rozpocznij rozmowę.");
+    s.i01.conversation.completed = true;
+    s.i01.conversation.note = text.parse(action.note);
+  } else if (action.type === "i01_decision") {
+    i01Employer();
+    if (!s.i01.conversation.completed) fail("Zapisz decyzję po zakończeniu rozmowy.");
+    s.i01.decision = {
+      outcome: action.outcome,
+      note: text.parse(action.note),
+      savedAt: now,
+    };
   }
   return stateSchema.parse(s);
 }

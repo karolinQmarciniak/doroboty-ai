@@ -138,4 +138,58 @@ describe("coherent browser scenario", () => {
       transition(state, { type: "publish", job: { ...updated, salaryMin: 500, salaryMax: 1 } }),
     ).toThrow();
   });
+  it("loads version-one scenario exports created before I01", () => {
+    const legacy = { ...initialState() } as Record<string, unknown>;
+    delete legacy.i01;
+    const loaded = stateSchema.parse(legacy);
+    expect(loaded.i01.reviews.paragraph.savedAt).toBeNull();
+    expect(loaded.i01.conversation.started).toBe(false);
+    expect(loaded.i01.decision.outcome).toBeNull();
+  });
+  it("keeps I01 reviews, conversation and decision in the BrightLabs employer scenario", () => {
+    let s = as(initialState(), "employer-brightlabs");
+    const review = { invite: "yes", clarity: "clear", topic: "contribution" } as const;
+    s = transition(s, { type: "i01_review", format: "paragraph", review }, time);
+    expect(() =>
+      transition(s, { type: "i01_start_conversation", format: "paragraph" }, time),
+    ).toThrow("obu wersji");
+    s = transition(
+      s,
+      {
+        type: "i01_review",
+        format: "questions",
+        review: { ...review, topic: "measurement" },
+      },
+      time,
+    );
+    s = transition(s, { type: "i01_start_conversation", format: "paragraph" }, time);
+    expect(() =>
+      transition(s, { type: "i01_decision", outcome: "continue", note: "" }, time),
+    ).toThrow("po zakończeniu rozmowy");
+    s = transition(s, { type: "i01_complete_conversation", note: "Dopytać o pomiar." }, time);
+    s = transition(
+      s,
+      { type: "i01_decision", outcome: "continue", note: "Zakres odpowiedzialności jest jasny." },
+      time,
+    );
+    expect(s.i01.reviews.paragraph.topic).toBe("contribution");
+    expect(s.i01.reviews.questions.topic).toBe("measurement");
+    expect(s.i01.conversation.completed).toBe(true);
+    expect(s.i01.conversation.note).toBe("Dopytać o pomiar.");
+    expect(s.i01.decision.outcome).toBe("continue");
+  });
+  it("restricts I01 writes to the BrightLabs employer", () => {
+    const northstar = as(initialState(), "employer-northstar");
+    expect(() =>
+      transition(
+        northstar,
+        {
+          type: "i01_review",
+          format: "paragraph",
+          review: { invite: "yes", clarity: "clear", topic: "contribution" },
+        },
+        time,
+      ),
+    ).toThrow("BrightLabs");
+  });
 });

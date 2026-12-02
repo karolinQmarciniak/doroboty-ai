@@ -43,11 +43,13 @@ const entries = [
   "README.md",
   "scripts/bootstrap",
   "scripts/verify",
+  "scripts/check-startup.ts",
   "scripts/package-participant.mjs",
   "scripts/verify-participant.mjs",
   "docs/architecture.md",
   "docs/design-system",
   "docs/PARTICIPANT_GUIDE.md",
+  "docs/RELEASE_RECOVERY.md",
   "docs/SECURITY.md",
   "docs/case",
 ];

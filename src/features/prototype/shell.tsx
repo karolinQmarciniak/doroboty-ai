@@ -13,6 +13,7 @@ import {
   Building2,
   Settings,
   LayoutDashboard,
+  FlaskConical,
 } from "lucide-react";
 import { BrandMark } from "@/features/public/brand-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -64,6 +65,7 @@ const employerNav = [
   ["/app", "Przegląd", LayoutDashboard],
   ["/app/oferty", "Moje oferty", BriefcaseBusiness],
   ["/app/kandydaci", "Kandydaci", Users],
+  ["/app/eksperyment/i01", "Eksperyment I01", FlaskConical],
   ["/app/organizacja", "Organizacja", Building2],
 ] as const;
 export function Shell() {

@@ -1,3 +1,4 @@
+import { completeI01 } from "../support/i01";
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { initialState } from "../../src/features/prototype/model";
@@ -6,6 +7,7 @@ import { readFile } from "node:fs/promises";
 async function choose(page: Page, name: string) {
   await page.goto("/#/auth/sign-in");
   await page.getByRole("button", { name: `Wejdź jako ${name}`, exact: true }).click();
+  await expect(page).not.toHaveURL(/#\/auth\/sign-in/);
 }
 async function application(page: Page) {
   await choose(page, "Anna Kowalska");
@@ -47,6 +49,7 @@ for (const [name, filename] of [
     expect(await readFile((await download.path())!)).toEqual(bytes);
     await page.getByLabel("Imię i nazwisko").fill(`Zmieniony profil ${name}`);
     await page.getByRole("button", { name: "Zapisz profil", exact: true }).click();
+    await expect(page.getByText("Profil został zapisany.")).toBeVisible();
     await page.reload();
     await expect(downloadLink).toHaveAttribute("href", href!);
     await page.setViewportSize({ width: 375, height: 812 });
@@ -147,6 +150,7 @@ test("published job → saved offer/draft → submitted application → employer
   await page.getByRole("button", { name: "W przeglądzie", exact: true }).click();
   for (const label of ["Zaproszenie na rozmowę", "Pierwsza rozmowa odbyta", "Kolejny etap"])
     await page.getByRole("button", { name: label, exact: true }).click();
+  await expect(page.locator(".record-stage")).toHaveText("Kolejny etap");
   await page.reload();
   await expect(page.getByRole("button", { name: "Zatrudnienie", exact: true })).toBeVisible();
   await choose(page, "Anna Kowalska");
@@ -175,6 +179,7 @@ test("candidate withdrawal is confirmed and terminal", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Wycofaj aplikację", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Wycofaj aplikację", exact: true }).click();
   await page.getByRole("button", { name: "Potwierdź wycofanie", exact: true }).click();
+  await expect(page.locator(".record-stage")).toHaveText("Wycofana");
   await page.reload();
   await expect(page.locator(".record-stage")).toHaveText("Wycofana");
 });
@@ -183,6 +188,7 @@ test("profile changes do not rewrite a submitted application snapshot", async ({
   await page.goto("/#/app/profil");
   await page.getByLabel("Imię i nazwisko").fill("Nowa Anna");
   await page.getByRole("button", { name: "Zapisz profil", exact: true }).click();
+  await expect(page.getByText("Profil został zapisany.")).toBeVisible();
   await page.goto("/#/app/aplikacje");
   await page.getByRole("link", { name: "AI Product Manager", exact: true }).click();
   await expect(page.locator("main")).toContainText("Anna Kowalska");
@@ -219,12 +225,11 @@ test("invalid import preserves state, valid import replaces state, reset asks fo
   await expect(page.getByText("Zaimportowana Anna", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Resetuj scenariusz", exact: true }).click();
   await page.getByRole("button", { name: "Resetuj", exact: true }).click();
-  expect(
-    await page.evaluate(
-      (key) => JSON.parse(localStorage.getItem(key)!).activePersonId,
-      STORAGE_KEY,
-    ),
-  ).toBe(null);
+  await expect
+    .poll(() =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).activePersonId, STORAGE_KEY),
+    )
+    .toBeNull();
 });
 test("unreadable save stays untouched while the user works in memory", async ({ page }) => {
   await page.goto("/");
@@ -250,6 +255,182 @@ test("storage denial keeps the app usable and offers export", async ({ page }) =
   await expect(page.getByRole("status")).toContainText("Wyeksportuj");
   await page.goto("/#/app/profil");
   await expect(page.getByLabel("Imię i nazwisko")).toHaveValue("Anna Kowalska");
+});
+test("a browser without Web Locks can still edit and export in memory", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "locks", { value: undefined }));
+  await choose(page, "Anna Kowalska");
+  await page.goto("/#/app/profil");
+  await page.getByLabel("Nagłówek zawodowy").fill("Fikcyjna edycja bez blokady przeglądarki");
+  await page.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(page.getByText("Profil został zapisany.")).toBeVisible();
+  await expect(page.getByText(/Zapis w przeglądarce jest niedostępny/)).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBeNull();
+  await page.getByRole("link", { name: "Ustawienia danych" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Eksportuj dane" }).click();
+  const backup = await readFile((await (await download).path())!, "utf8");
+  expect(JSON.parse(backup).people[0].headline).toBe("Fikcyjna edycja bez blokady przeglądarki");
+});
+test("saving I01 review A preserves review B and both can be restored", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await choose(page, "Karolina Wiśniewska");
+  const { variantA, variantB } = await completeI01(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(page.getByText("Kolejny etap zapisany")).toBeVisible();
+  await expect(variantA).toContainText("Opis swobodny");
+  await expect(variantA.getByLabel("Ocena zapisana")).toBeVisible();
+  await expect(variantB.getByLabel("Ocena zapisana")).toBeVisible();
+
+  await page.goto("/#/app/settings");
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Eksportuj dane" }).click();
+  const backup = await readFile((await (await saved).path())!);
+  const fresh = await browser.newPage({ baseURL });
+  try {
+    await fresh.goto("/#/app/settings");
+    await fresh.getByLabel("Importuj plik scenariusza").setInputFiles({
+      name: "i01.json",
+      mimeType: "application/json",
+      buffer: backup,
+    });
+    await fresh.getByRole("button", { name: "Importuj", exact: true }).click();
+    await expect
+      .poll(() => fresh.evaluate((key) => localStorage.getItem(key), STORAGE_KEY))
+      .toBe(backup.toString());
+    await fresh.goto("/#/app/eksperyment/i01");
+    await expect(fresh.getByText("Kolejny etap zapisany")).toBeVisible();
+    await expect(fresh.getByText(/Fikcyjna notatka z rozmowy/)).toBeVisible();
+  } finally {
+    await fresh.close();
+  }
+});
+test("two tabs preserve the first shared write and allow exporting the other change", async ({
+  page,
+  context,
+}) => {
+  await choose(page, "Anna Kowalska");
+  const second = await context.newPage();
+  await page.goto("/#/app/profil");
+  await second.goto("/#/app/profil");
+  await page.getByLabel("Imię i nazwisko").fill("Fikcyjna Anna z karty A");
+  await second.getByLabel("Nagłówek zawodowy").fill("Fikcyjny nagłówek z karty B");
+  await Promise.all(
+    [page, second].map((tab) => tab.getByRole("button", { name: "Zapisz profil" }).click()),
+  );
+  const conflict = "Zapis w przeglądarce zmienił się w innej karcie.";
+  await expect
+    .poll(async () => {
+      const notices = await Promise.all(
+        [page, second].map((tab) => tab.getByText(conflict, { exact: false }).isVisible()),
+      );
+      return notices.filter(Boolean).length;
+    })
+    .toBe(1);
+  const other = (await second.getByText(conflict, { exact: false }).isVisible()) ? second : page;
+  const winningRaw = await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
+  const winner = (JSON.parse(winningRaw!) as ReturnType<typeof initialState>).people[0];
+  if (other === second) {
+    expect(winner.name).toBe("Fikcyjna Anna z karty A");
+    expect(winner.headline).not.toBe("Fikcyjny nagłówek z karty B");
+  } else {
+    expect(winner.name).toBe("Anna Kowalska");
+    expect(winner.headline).toBe("Fikcyjny nagłówek z karty B");
+  }
+
+  await other.getByRole("link", { name: "Ustawienia danych" }).click();
+  const download = other.waitForEvent("download");
+  await other.getByRole("button", { name: "Eksportuj dane" }).click();
+  const backup = await readFile((await (await download).path())!);
+  const local = (JSON.parse(backup.toString()) as ReturnType<typeof initialState>).people[0];
+  if (other === second) expect(local.headline).toBe("Fikcyjny nagłówek z karty B");
+  else expect(local.name).toBe("Fikcyjna Anna z karty A");
+
+  await other.getByRole("button", { name: "Resetuj scenariusz", exact: true }).click();
+  await other.getByRole("button", { name: "Resetuj", exact: true }).click();
+  await expect(other.getByText(conflict, { exact: false })).toBeVisible();
+  await expect(other.getByRole("navigation", { name: "Panel użytkownika" })).toHaveCount(0);
+  await other.getByLabel("Importuj plik scenariusza").setInputFiles({
+    name: "conflicted.json",
+    mimeType: "application/json",
+    buffer: backup,
+  });
+  await other.getByRole("button", { name: "Importuj", exact: true }).click();
+  await expect(other.getByRole("navigation", { name: "Panel użytkownika" })).toBeVisible();
+  await expect(other.getByText(conflict, { exact: false })).toBeVisible();
+  expect(await other.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBe(winningRaw);
+
+  await other.reload();
+  await other.goto("/#/app/profil");
+  await expect(other.getByLabel("Imię i nazwisko")).toHaveValue(winner.name);
+  await expect(other.getByLabel("Nagłówek zawodowy")).toHaveValue(winner.headline);
+});
+test("a legacy JSON scenario above 2 MB can be exported under quota failure and restored", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const large = initialState();
+  large.activePersonId = "candidate-anna";
+  for (let index = 0; index < 172; index++) {
+    large.companies.push({
+      ...large.companies[0],
+      id: `company-copy-${index}`,
+      slug: `company-copy-${index}`,
+      description: "x".repeat(12_000),
+    });
+  }
+  const legacy = Buffer.from(
+    JSON.stringify(large, (key, value) => (key === "i01" ? undefined : value), 2),
+  );
+  expect(legacy.length).toBeGreaterThan(2_000_000);
+  await page.addInitScript(() => {
+    Object.defineProperty(Storage.prototype, "setItem", {
+      value() {
+        throw new DOMException("Test quota", "QuotaExceededError");
+      },
+    });
+  });
+  await page.goto("/#/app/settings");
+  await page.getByLabel("Importuj plik scenariusza").setInputFiles({
+    name: "legacy-large.json",
+    mimeType: "application/json",
+    buffer: legacy,
+  });
+  await page.getByRole("button", { name: "Importuj", exact: true }).click();
+  await expect(page.getByText(/Nie udało się zapisać zmian w przeglądarce/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Eksportuj dane" }).click();
+  const backup = await readFile((await (await download).path())!);
+  expect(backup.length).toBeGreaterThan(2_000_000);
+  expect(JSON.parse(backup.toString())).toEqual(large);
+
+  const fresh = await browser.newPage({ baseURL });
+  try {
+    await fresh.goto("/#/app/settings");
+    await fresh.getByLabel("Importuj plik scenariusza").setInputFiles({
+      name: "exported-large.json",
+      mimeType: "application/json",
+      buffer: backup,
+    });
+    await fresh.getByRole("button", { name: "Importuj", exact: true }).click();
+    const text = backup.toString();
+    await expect
+      .poll(
+        async () =>
+          (await fresh.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)) === text,
+      )
+      .toBe(true);
+    await fresh.reload();
+    await fresh.goto("/#/app/profil");
+    await expect(fresh.getByLabel("Imię i nazwisko")).toHaveValue("Anna Kowalska");
+  } finally {
+    await fresh.close();
+  }
 });
 test("map, hash deep links and unknown records work without external requests", async ({
   page,
@@ -365,6 +546,7 @@ for (const width of [1440, 375]) {
       buffer: Buffer.from(JSON.stringify(legacy)),
     });
     await page.getByRole("button", { name: "Importuj", exact: true }).click();
+    await expect(page.getByText("Dane zostały zaimportowane.")).toBeVisible();
     await page.goto(`/#/aplikuj/${job.slug}`);
     await page.reload();
     const form = page.locator("main form");
@@ -460,6 +642,7 @@ test("legacy dark preference keeps scenario data and renders the light interface
   await expect(page.locator("html")).not.toHaveClass(/dark/);
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(244, 244, 240)");
   await page.getByRole("button", { name: "Zapisz profil", exact: true }).click();
+  await expect(page.getByText("Profil został zapisany.")).toBeVisible();
   expect(
     await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).theme, STORAGE_KEY),
   ).toBeUndefined();
@@ -830,6 +1013,7 @@ for (const width of [1280, 390]) {
       /^\.?\/cv\/anna-kowalska-cv-v1\.pdf$/,
     );
     await form.getByRole("button", { name: "Zapisz szkic", exact: true }).click();
+    await expect(form.getByText("Szkic został zapisany.")).toBeVisible();
     await page.reload();
     await expect(answer).toHaveValue(text);
     await expect(form.getByRole("checkbox")).not.toBeChecked();

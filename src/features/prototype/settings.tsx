@@ -27,7 +27,7 @@ export function SettingsPage() {
     setError("");
     if (!file) return;
     if (file.size > MAX_IMPORT_BYTES) {
-      setError("Plik jest za duży (maksymalnie 2 MB).");
+      setError("Plik jest za duży (maksymalnie 16 MB).");
       return;
     }
     try {
@@ -37,14 +37,13 @@ export function SettingsPage() {
       setError("Nie udało się odczytać pliku.");
     }
   }
-  function confirm() {
+  async function confirm() {
+    setPending(null);
     if (pending === "reset") {
-      reset();
-      setMessage("Przywrócono scenariusz początkowy.");
-    } else if (importState(raw)) {
+      if (await reset()) setMessage("Przywrócono scenariusz początkowy.");
+    } else if (pending === "import" && (await importState(raw))) {
       setMessage("Dane zostały zaimportowane.");
     }
-    setPending(null);
   }
   return (
     <>

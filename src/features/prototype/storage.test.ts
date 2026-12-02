@@ -21,7 +21,7 @@ describe("browser persistence and recovery", () => {
   it("round-trips a complete valid scenario", () => {
     const storage = memory();
     const s = initialState();
-    saveState(storage, s);
+    saveState(storage, serializeState(s), null);
     expect(readState(storage).state).toEqual(s);
     expect(parseState(serializeState(s))).toEqual(s);
   });
@@ -53,8 +53,18 @@ describe("browser persistence and recovery", () => {
         throw new Error("QuotaExceededError");
       },
     };
-    expect(() => saveState(storage, initialState())).toThrow("Wyeksportuj");
+    expect(() => saveState(storage, serializeState(initialState()), old)).toThrow("Wyeksportuj");
     expect(storage.getItem()).toBe(old);
+  });
+  it("protects a value written after the tab read its scenario", () => {
+    const s = initialState();
+    const original = JSON.stringify(s, null, 2);
+    const storage = memory(original);
+    const expected = readState(storage).savedRaw;
+    const newer = serializeState({ ...s, activePersonId: s.people[0].id });
+    storage.setItem(STORAGE_KEY, newer);
+    expect(() => saveState(storage, serializeState(s), expected)).toThrow("innej karcie");
+    expect(storage.getItem(STORAGE_KEY)).toBe(newer);
   });
   it("rejects invalid references and oversized files", () => {
     const s = initialState();
