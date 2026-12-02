@@ -1,0 +1,3 @@
+# Release and recovery rehearsal
+
+Publish the tested static build as a commit-addressed CI artifact with a separate SHA-256 checksum. Exercise startup failures and an old → candidate → old → candidate transition on loopback with synthetic data. Acceptance requires checking both I01 reviews before and after a legacy write, checking application history, restoring the downloaded backup, and recording the operator procedure. Keep hosting and participant contact details out of the public branch until selected. FEATURES.md was reviewed. This work concerns release tooling and keeps the participant flows intact.
